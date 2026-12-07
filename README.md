@@ -4,7 +4,7 @@ AWS Academy Data Engineering Capstone · December 2026
 
 ## Overview
 
-I built a pipeline to turn three historical fisheries datasets into a single Athena table. The project tracks Fiji’s catch value across fishing areas and identifies the largest catch groups by weight. The source data cover 1950–2018. Catch weights are in tonnes and landed values are in 2010 US dollars.
+I built a pipeline to turn three historical fisheries datasets into a single Athena table. The project tracks Fiji’s catch value across fishing areas and explores which catch groups make up the largest share by weight. The source data cover 1950–2018. Catch weights are in tonnes and landed values are in 2010 US dollars.
 
 ## Data sources
 
@@ -35,14 +35,14 @@ Athena reads the Parquet files in S3 using the schema discovered by Glue and wri
 3. I created the `fishdb` database and the on-demand `fishcrawler` in AWS Glue. Using `CapstoneGlueRole`, the crawler scanned the data bucket and created `fishdb.data_source_21036`. I configured Athena to save query results to the results bucket.
 4. I backed up the Fiji EEZ CSV, aligned its two column names with the catalog schema, saved the updated CSV and its Parquet version, and uploaded the Parquet file. I reran the crawler to update the catalog table.
 
-The upload commands used the lab credentials file. For example, I uploaded the global file with:
+The upload commands used the lab credentials file. For example, the global file was uploaded with:
 
 ```bash
 AWS_SHARED_CREDENTIALS_FILE="$HOME/.aws/capstone-credentials" \
 aws s3 cp SAU-GLOBAL-1-v48-0.parquet s3://data-source-21036/ --region us-east-1
 ```
 
-I aligned the EEZ column names before converting the file to Parquet:
+The two column mappings used for the EEZ conversion were:
 
 ```python
 df = df.rename(columns={
@@ -56,6 +56,14 @@ df = df.rename(columns={
 ### Verify the data sources
 
 The first `SELECT DISTINCT area_name` returned two values. `Pacific, Western Central` came from the regional file, and `NULL` came from the global file, which has no `area_name` column. After I uploaded the EEZ file and reran the crawler, the same query returned a third value, `Fiji`. This confirmed that Athena could read the new data through the same table.
+
+| Before adding Fiji EEZ | After adding Fiji EEZ |
+|---|---|
+| ![Athena query returns two distinct area names](Screenshots/areas-before-eez.png) | ![Athena query returns three distinct area names, including Fiji](Screenshots/areas-after-eez.png) |
+
+After the EEZ upload, I ran a column completeness query across the catalog table. It contained **615,444 rows**. Every row had a year, while `area_name`, `area_type`, `scientific_name`, and `common_name` were each populated in **53,769 rows**. The global high-seas file does not supply these columns. The `data_layer` and `uncertainty_score` columns had **27,049** and **8,268** populated values, respectively.
+
+![Athena column completeness query showing total rows and non-null counts](Screenshots/column-completeness.png)
 
 ### Compare Fiji’s catch values
 
@@ -94,11 +102,15 @@ The `mackerelscatch` preview returned 10 rows. The view selects common names con
 
 The country query uses `MAX(TotalWeight)`, so each number is the weight of the largest group for that country and year. The China filter returned 16 rows across both areas from 2015–2018. China’s largest groups in the Western Central Pacific and Fiji’s EEZ both occurred in 2017, at **96.41** and **77.15 tonnes**, respectively.
 
+![Athena preview of the mackerelscatch view showing year, area, country, and weight](Screenshots/mackerels-view.png)
+
 ## Three additional Athena queries
 
 ### 1. Western Central Pacific share of Fiji’s high-seas catch value
 
-The share ranged from **4.36%** in 2007 to **20.85%** in 2009. The 2017 share was the second-highest at **18.91%**. The numerator uses the regional file. The denominator uses the global high-seas file, which already covers the region.
+The share ranged from 4.36% in 2007 to 20.85% in 2009. The 2017 share was the second-highest at 18.91%. The numerator uses the regional file. The denominator uses the global high-seas file, which already covers the region.
+
+![Athena results for the Western Central Pacific share by year](Screenshots/pacific-share.png)
 
 ```sql
 WITH annual_value AS (
@@ -134,6 +146,8 @@ Albacore and yellowfin tuna were the two largest groups by weight. The query inc
 | Aquatic invertebrates | 11,218.12 |
 | Clams | 9,183.53 |
 
+![Athena results ranking the five largest catch groups in Fiji’s EEZ](Screenshots/eez-catch-groups.png)
+
 ```sql
 SELECT common_name AS fish_group,
        CAST(SUM(tonnes) AS DECIMAL(18,2)) AS total_catch_tonnes
@@ -148,7 +162,9 @@ LIMIT 5;
 
 ### 3. Fiji’s annual catch value per tonne by area
 
-Fiji’s EEZ catch had a higher value per tonne in all 18 years. The EEZ figure ranged from **$1,762.40** in 2002 to **$2,526.29** in 2007. The global high-seas figure displayed as **$1,466.00** every year. Each figure is the ratio of total landed value to total catch weight within its year and area, rounded to two decimals.
+Fiji’s EEZ catch had a higher value per tonne in all 18 years. The EEZ figure ranged from $1,762.40 in 2002 to $2,526.29 in 2007. The global high-seas figure displayed as $1,466.00 every year. That constant describes the values in this dataset at the query’s reporting precision. Each figure is the ratio of total landed value to total catch weight within its year and area.
+
+![Athena results comparing Fiji’s EEZ and high-seas catch value per tonne](Screenshots/value-per-tonne.png)
 
 ```sql
 WITH annual_catch AS (
