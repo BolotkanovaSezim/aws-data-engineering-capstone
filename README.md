@@ -1,6 +1,6 @@
 # Fisheries Data Pipeline on AWS
 
-AWS Academy Data Engineering Capstone · December 2026
+AWS Academy Data Engineering Capstone · December 2026 · Sezim Bolotkanova · Y97VP0
 
 ## Overview
 
